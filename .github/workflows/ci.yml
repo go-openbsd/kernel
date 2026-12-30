@@ -1,0 +1,189 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Actions are pinned to the commit their tag named when they were added.
+jobs:
+  host:
+    name: gofmt, vet, tests, govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.27.5'
+      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: CGO_ENABLED=0 go test -count=1 ./...
+      # Each fuzzer runs for a short while. go test -fuzz only warns when its
+      # pattern matches nothing, so gotest first refuses a name that selects
+      # no test.
+      - name: fuzz
+        env:
+          GOTEST: github.com/go-fleettools/fleettools/cmd/gotest@v0.268.0
+        run: |
+          set -eu
+          go run "$GOTEST" -run '^FuzzMessages$' ./internal/kern
+          go test -run '^$' -fuzz '^FuzzMessages$' -fuzztime 30s ./internal/kern
+          go run "$GOTEST" -run '^FuzzClonerNames$' ./internal/kern
+          go test -run '^$' -fuzz '^FuzzClonerNames$' -fuzztime 30s ./internal/kern
+          go run "$GOTEST" -run '^FuzzDecodeGet$' ./wg
+          go test -run '^$' -fuzz '^FuzzDecodeGet$' -fuzztime 30s ./wg
+          go run "$GOTEST" -run '^FuzzEncodeSet$' ./wg
+          go test -run '^$' -fuzz '^FuzzEncodeSet$' -fuzztime 30s ./wg
+      # The kernel code only builds for openbsd: check it for that GOOS too.
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - run: govulncheck ./...
+      - run: GOOS=openbsd GOARCH=amd64 govulncheck ./...
+      - run: GOOS=openbsd GOARCH=arm64 govulncheck ./...
+
+  race:
+    name: race
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.27.5'
+      - run: CGO_ENABLED=1 go test -race -count=1 ./...
+
+  cross:
+    name: build and vet (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [openbsd, linux, darwin, windows]
+        goarch: [amd64, arm64]
+    env:
+      CGO_ENABLED: '0'
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.27.5'
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test -c -o /dev/null ./internal/kern
+      - run: go test -c -o /dev/null ./ifnet
+      - run: go test -c -o /dev/null ./pf
+      - run: go test -c -o /dev/null ./wg
+
+  # The test binaries are cross-built here and RUN as root inside a real
+  # OpenBSD VM (no Go toolchain needed there). KERNEL_REQUIRE_OPENBSD=1 makes a
+  # skipped privileged test a failure. The C layout tests are among them, so the
+  # releases of this matrix must be those of SupportedReleases.
+  openbsd:
+    name: openbsd ${{ matrix.release }} (${{ matrix.goarch }})
+    # Pushes and same-repository PRs only; the gate job fails when this is skipped.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ['7.9', '8.0']
+        goarch: [amd64, arm64]
+        include:
+          - goarch: amd64
+            vmarch: x86_64
+          - goarch: arm64
+            vmarch: aarch64
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.27.5'
+      - run: GOOS=openbsd GOARCH=${{ matrix.goarch }} go test -c -o kern.test ./internal/kern
+      - run: GOOS=openbsd GOARCH=${{ matrix.goarch }} go test -c -o ifnet.test ./ifnet
+      - run: GOOS=openbsd GOARCH=${{ matrix.goarch }} go test -c -o wg.test ./wg
+      - run: GOOS=openbsd GOARCH=${{ matrix.goarch }} go test -c -o pf.test ./pf
+      # The pf rule decoder only builds for openbsd: it is fuzzed in the VM.
+      - run: GOOS=openbsd GOARCH=${{ matrix.goarch }} go test -c -fuzz '^FuzzDecodeRule$' -o pf.fuzz ./pf
+      - uses: vmactions/openbsd-vm@e134fcc94e49365caeaf8934e490b79381d4b1b4 # v1
+        with:
+          release: ${{ matrix.release }}
+          arch: ${{ matrix.vmarch }}
+          envs: 'KERNEL_REQUIRE_OPENBSD'
+          run: |
+            set -e
+            uname -a
+            id -u
+            # testdata holds the committed fuzz corpus.
+            # internal/kern compares its structures with C's, using the base cc.
+            (cd internal/kern && KERNEL_REQUIRE_OPENBSD=1 ../../kern.test -test.v -test.count=1)
+            # The live ifnet tests create and destroy vether719 and vlan719.
+            KERNEL_REQUIRE_OPENBSD=1 ./ifnet.test -test.v -test.count=1
+            (cd wg && KERNEL_REQUIRE_OPENBSD=1 ../wg.test -test.v -test.count=1)
+            KERNEL_REQUIRE_OPENBSD=1 ./pf.test -test.v -test.count=1
+            # A fuzz pattern that matches nothing only warns: check the name.
+            ./pf.fuzz -test.list '^FuzzDecodeRule$' | grep -qx FuzzDecodeRule
+            ./pf.fuzz -test.run '^$' -test.fuzz '^FuzzDecodeRule$' -test.fuzztime 30s -test.fuzzcachedir "$PWD/fuzzcache"
+        env:
+          KERNEL_REQUIRE_OPENBSD: '1'
+
+  # The kernel structures are generated from each release's own headers by
+  # cgo -godefs ON the VM. The committed files must be byte-identical to what
+  # every supported release generates: a release that drifts fails here.
+  abi:
+    name: ABI ${{ matrix.release }} (${{ matrix.goarch }})
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ['7.9', '8.0']
+        goarch: [amd64, arm64]
+        include:
+          - goarch: amd64
+            vmarch: x86_64
+          - goarch: arm64
+            vmarch: aarch64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: vmactions/openbsd-vm@e134fcc94e49365caeaf8934e490b79381d4b1b4 # v1
+        with:
+          release: ${{ matrix.release }}
+          arch: ${{ matrix.vmarch }}
+          prepare: pkg_add go
+          run: |
+            set -e
+            uname -a
+            go version
+            mkdir -p pf/gen wg/gen
+            (cd pf/abigen && GOTOOLCHAIN=local go run gen.go ../gen)
+            (cd wg/abigen && GOTOOLCHAIN=local go run gen.go ../gen)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ztypes-${{ matrix.release }}-${{ matrix.goarch }}
+          path: |
+            pf/gen/
+            wg/gen/
+      - run: diff -u pf/ztypes_openbsd_${{ matrix.goarch }}.go pf/gen/ztypes_openbsd_${{ matrix.goarch }}.go
+      - run: diff -u wg/zwg_openbsd_${{ matrix.goarch }}.go wg/gen/zwg_openbsd_${{ matrix.goarch }}.go
+
+  # One verdict: a skipped job (the VM jobs of a fork PR) is not a passed one.
+  gate:
+    name: gate
+    if: always()
+    needs: [host, race, cross, openbsd, abi]
+    runs-on: ubuntu-latest
+    steps:
+      - name: every job ran and succeeded
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          exit 1
