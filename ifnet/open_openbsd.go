@@ -2,9 +2,6 @@
 
 package ifnet
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/open_openbsd.go).
-
 import (
 	"fmt"
 

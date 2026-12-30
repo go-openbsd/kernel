@@ -1,8 +1,5 @@
 package ifnet
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/watch.go).
-
 import (
 	"context"
 	"time"

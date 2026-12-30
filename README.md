@@ -79,6 +79,8 @@ err = c.AddAddress("vether0", netip.MustParsePrefix("192.0.2.1/24"))
 Changes need root. On other systems `Open` returns `ErrUnsupported`. On
 OpenBSD it fails on a release other than the supported ones: an ioctl number
 carries only the size of its argument, so a changed layout can go unnoticed.
+`errors.Is(err, ifnet.ErrRelease)` recognises that refusal; `pf.ErrRelease` and
+`wg.ErrRelease` are the same value.
 
 The kernel does not report `IFXF_CLONED` to programs, so `Interface.Pseudo`
 recognises a pseudo-interface by its name: a cloner the kernel lists
@@ -123,8 +125,7 @@ a real server, and hardware interfaces.
 ## Origin
 
 `pf` and `wg` were extracted from
-[claimward/claimward-vpn-server](https://github.com/claimward/claimward-vpn-server),
-`ifnet` from [cloud-boot/guest-init](https://github.com/cloud-boot/guest-init).
+[claimward/claimward-vpn-server](https://github.com/claimward/claimward-vpn-server).
 
 ## License
 

@@ -13,8 +13,13 @@ import (
 	"net"
 	"net/netip"
 
+	"github.com/go-openbsd/kernel/internal/kern"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
+
+// ErrRelease is matched, with errors.Is, by the error that refuses an OpenBSD
+// release the structures were not verified for.
+var ErrRelease = kern.ErrRelease
 
 // Peer is a peer as the device holds it.
 type Peer struct {

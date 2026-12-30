@@ -7,9 +7,6 @@
 // of the release it runs on.
 package kern
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/internal/kern/abi.go).
-
 // Structure sizes.
 const (
 	SizeofIfreq        = 32

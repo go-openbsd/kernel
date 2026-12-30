@@ -2,8 +2,5 @@
 
 package ifnet
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/open_other.go).
-
 // Open fails: there is no kernel to talk to.
 func Open() (*Conn, error) { return nil, ErrUnsupported }

@@ -1,8 +1,5 @@
 package ifnet
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/ifnet_test.go).
-
 import (
 	"context"
 	"encoding/binary"

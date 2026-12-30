@@ -12,6 +12,9 @@ import "github.com/go-openbsd/kernel/internal/kern"
 // firewall is worse than one that does not start.
 var SupportedReleases = append([]string(nil), kern.SupportedReleases...)
 
+// ErrRelease is matched, with errors.Is, by the error that refuses a release.
+var ErrRelease = kern.ErrRelease
+
 // CheckRelease refuses every kern.osrelease that is not in SupportedReleases.
 // The value is compared whole: "7.9" is accepted, "7.9.1", "7.10" and "" are
 // not.

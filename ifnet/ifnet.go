@@ -5,9 +5,6 @@
 // Elsewhere it builds, and Open fails.
 package ifnet
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/ifnet.go).
-
 import (
 	"errors"
 	"fmt"
@@ -21,6 +18,10 @@ import (
 
 // ErrUnsupported is what Open returns where the package cannot work.
 var ErrUnsupported = errors.New("ifnet: needs OpenBSD on amd64 or arm64")
+
+// ErrRelease is matched, with errors.Is, by what Open returns on an OpenBSD
+// release the structures were not verified for.
+var ErrRelease = kern.ErrRelease
 
 // Conn talks to the kernel.
 type Conn struct {

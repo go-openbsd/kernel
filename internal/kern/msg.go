@@ -1,8 +1,5 @@
 package kern
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/internal/kern/msg.go).
-
 import (
 	"errors"
 	"fmt"

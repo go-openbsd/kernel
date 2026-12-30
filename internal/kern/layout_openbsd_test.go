@@ -7,9 +7,6 @@
 
 package kern
 
-// Extracted from cloud-boot/guest-init internal/ifnet
-// (internal/ifnet/internal/kern/layout_openbsd_test.go).
-
 import (
 	"fmt"
 	"os"

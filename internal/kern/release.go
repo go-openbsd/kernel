@@ -1,6 +1,12 @@
 package kern
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
+
+// ErrRelease is matched, with errors.Is, by the error that refuses a release.
+var ErrRelease = errors.New("not supported")
 
 // SupportedReleases are the OpenBSD releases whose kernel structures were
 // generated or compared with the release's own headers, in CI. The kernel does
@@ -17,5 +23,5 @@ func CheckRelease(pkg, osrelease string, supported []string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s: OpenBSD %q is not supported (only %v: the kernel structures are verified per release)", pkg, osrelease, supported)
+	return fmt.Errorf("%s: OpenBSD %q is %w (only %v: the kernel structures are verified per release)", pkg, osrelease, ErrRelease, supported)
 }
