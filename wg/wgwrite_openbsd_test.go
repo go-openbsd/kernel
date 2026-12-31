@@ -6,6 +6,7 @@ package wg
 // bdfe7401297a79d83515d5bf5107227751f8dfb6 (internal/wg/wgwrite_openbsd_test.go).
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -146,6 +147,10 @@ func TestDeviceRefusesAnUnsupportedRelease(t *testing.T) {
 		for _, err := range []error{perr, serr} {
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("%s: %v", name, err)
+			}
+			// Only the release refusal is ErrRelease, not a sysctl failure.
+			if got := errors.Is(err, ErrRelease); got != (c.err == nil) {
+				t.Errorf("%s: errors.Is(%v, ErrRelease) = %v", name, err, got)
 			}
 		}
 	}

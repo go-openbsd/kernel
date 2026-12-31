@@ -102,11 +102,12 @@ The releases are 7.9 and 8.0. The check reads `kern.osrelease`, which a
 -current system shares with a release: -current is not supported and is not
 detected.
 
-| Target | Status |
-| --- | --- |
-| OpenBSD 7.9 arm64 | tests run as root in a VM; generated files identical to the committed ones |
-| OpenBSD 7.9 and 8.0, amd64 | cross-build and vet checked; tests declared in CI, not yet run |
-| OpenBSD 8.0 arm64 | cross-build and vet checked; tests declared in CI, not yet run |
+CI runs both releases on amd64 and arm64, in virtual machines:
+
+- the tests of `internal/kern`, `ifnet`, `wg` and `pf`, as root, where a
+  skipped test is a failure;
+- a comparison of the generated `pf` and `wg` files with what each release
+  generates, byte for byte.
 
 ## Tests
 
@@ -119,8 +120,8 @@ and destroy, `vether719` and `vlan719`, with documentation addresses; they
 refuse to run if either already exists. The `internal/kern` layout test needs
 the base system's `cc`.
 
-Not tested: `ifnet` on amd64 or 8.0, DHCP and SLAAC autoconfiguration against
-a real server, and hardware interfaces.
+Not tested: DHCP and SLAAC autoconfiguration against a real server, and
+hardware interfaces.
 
 ## Origin
 
